@@ -212,7 +212,7 @@ def build(args):
     r.text(f"主实验及去变量对照共 120 次，另有 10 次诊断和 40 次复跑。共同测试集为 1,600 条记录，其中 {count} 条认购。", "small")
 
     r.new_page("数据", "一  数据与时间划分")
-    r.text("预测目标是一次已安排的联系对应的定期存款认购结果。分析采用联系前可取得的信息。"
+    r.text("预测目标是一次已安排的联系对应的定期存款认购结果。预测时点设在拨打电话前。"
            "公开文件没有可用于分组的客户 ID，也没有精确日期字段。划分依据是 UCI 标明的原始日期顺序[1-2]。")
     rows = [["区段", "原始行号范围", "记录数", "认购数", "认购比例"]]
     for label, window in [("早期训练池", "early"), ("近期训练池", "recent"), ("未来测试池", "future")]:
@@ -240,8 +240,8 @@ def build(args):
            "固定测试样本用种子 20261217 从未来池抽取，整个项目沿用这 1,600 行。")
     r.table([
         ["模型", "本项目的固定设置"],
-        ["TabPFN v2", "官方 v2 分类权重[3-4]，4 路集成，GPU。用训练子集拟合类别编码，未知类别标为 -1。按 400 行一批预测。"],
-        ["CatBoost", "350 棵迭代树，深度 5，学习率 0.05，Logloss，CPU 4 线程。类别特征保留字符串。"],
+        ["TabPFN v2", "官方 v2 权重[3-4]，4 路集成。提供带标签的上下文。训练集拟合类别编码，未见类别编码为 -1。GPU 按 400 行分批预测。"],
+        ["CatBoost", "350 次提升迭代，树深度 5，学习率 0.05，Logloss，CPU 4 线程。类别特征保留字符串。"],
         ["逻辑回归", "L2 正则，C=1，L-BFGS，最大 2,000 次迭代。类别独热编码并忽略未见类别，数值标准化。"],
     ], [109, 370.28])
     r.heading("2.1  评价口径")
@@ -253,11 +253,10 @@ def build(args):
            "去宏观变量对照复用 512 条组的训练与测试行，共 30 次。汇总程序从逐行预测重新计算指标，"
            "逐组检查训练行号一致、预算嵌套、训练与测试不交叉，并确认预测概率有限且在 0 到 1 内。"
            "所有参数按固定方案执行，未使用测试标签调参。")
-    r.text("报告中均值及标准差来自五次训练抽样，所有抽样共享同一个未来测试集。"
-           "这些波动反映训练样本选择的敏感程度，不能当作五个独立时期的显著性检验。", "small")
+    r.text("均值和标准差基于五次训练抽样，反映固定测试集下对训练样本选择的敏感程度。", "small")
     if audit.get("tabpfn_repeated_runs"):
-        r.text(f"使用同一软硬件复跑了 {audit['tabpfn_repeated_runs']} 组 TabPFN 设置。"
-               f"保存的逐行概率最大绝对差为 {audit['tabpfn_max_probability_difference']:.3g}。", "small")
+        r.text(f"同环境复跑 {audit['tabpfn_repeated_runs']} 组 TabPFN，逐行概率最大绝对差为 "
+               f"{audit['tabpfn_max_probability_difference']:.3g}。仓库逐组列出两次预测文件的校验值。", "small")
 
     r.new_page("实验结果", "三  近期训练样本带来什么变化")
     rows = [["训练量", "模型", "ROC AUC 早 / 近", "AP 早 / 近", "对数损失 早 / 近", "Brier 早 / 近"]]
@@ -308,7 +307,13 @@ def build(args):
     r.text(f"表 4  保留宏观指标。未来样本实际认购率 {percent(test_rate)}。SD 为样本标准差。", "small")
     base = t.prior_log_loss_mean
     r.text(f"用训练集认购比例对全部测试行作常数预测，近期 512 条组的平均对数损失为 {score(base)}。"
-           "这个朴素基线使用的标签均来自训练集，可帮助判断模型是否学到了比历史平均比例更多的信息。")
+           "这组中三种模型的平均对数损失都低于该基线，TabPFN 的降幅最大。")
+    ap_winner = max(near, key=lambda model: near[model].ap_mean)
+    worst_case = values("Logistic regression", 128, "recent")
+    original_case = values("Logistic regression", 128, "early")
+    r.text(f"指标的方向也有例外。逻辑回归在 128 条时换用近期记录，AUC 从 {score(original_case.auc_mean)} "
+           f"降至 {score(worst_case.auc_mean)}。在 1,000 条近期记录下，{NAMES[ap_winner]} 的 AP 最高"
+           f"（{score(near[ap_winner].ap_mean)}）。使用不同指标会得到不同的模型排名。")
 
     r.new_page("异常结果追查", "五  逻辑回归为何出现高损失")
     original_loss = diagnostic.query("window == 'early'").original_log_loss.mean()
@@ -349,7 +354,8 @@ def build(args):
     r.text(f"运行环境为 Python {meta['python']}、PyTorch {meta['versions']['torch']}、"
            f"tabpfn {meta['versions']['tabpfn']}、CatBoost {meta['versions']['catboost']}、"
            f"scikit-learn {meta['versions']['scikit-learn']}。TabPFN 使用本机 RTX 4060 Laptop GPU，"
-           "另两种模型在 CPU 上运行。仓库提供数据与权重的校验值、逐次预测和重建表格的命令。")
+           "另两种模型在 CPU 上运行。主结果、配对差和异常诊断分别可在仓库的汇总表、配对表和诊断表中复查。"
+           "独立核查脚本直接从预测概率与源数据重算四项指标。")
     r.heading("参考文献")
     for text, link in [
         ("[1] UCI Machine Learning Repository. Bank Marketing. DOI 10.24432/C5K306.",

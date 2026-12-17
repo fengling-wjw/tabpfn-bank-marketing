@@ -65,6 +65,13 @@ The follow-up logistic regression diagnostic clips future numeric values using
 training-only min/max bounds. It preserves the primary predictions and writes its
 own 10 runs and row-level comparisons. For a same-GPU repetition of TabPFN, rerun
 with `--only "TabPFN v2" --out repeat` and use `python analyze.py --repeat-tabpfn repeat`.
+The supplied `results/tabpfn_repeat_audit.csv` records both file hashes for each
+of the 40 same-environment reruns. The paired prediction files were byte-identical.
+
+Run `python audit_results.py` with the official archive in `runtime/bank.zip`.
+It independently recomputes all four metrics from saved probabilities, checks
+source labels and diagnostic values, and checks published prediction files
+against the recorded repeat hashes.
 
 To regenerate the formatted PDF on Windows, install ReportLab, then run
 `python report.py --pdf report.pdf --repo <repository-url> --commit <git-sha>`.
