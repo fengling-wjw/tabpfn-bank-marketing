@@ -75,6 +75,10 @@ against the recorded repeat hashes.
 
 To regenerate the formatted PDF on Windows, install ReportLab, then run
 `python report.py --pdf report.pdf --repo <repository-url> --commit <git-sha>`.
+The report generator also computes training positive-count ranges, paired
+win counts and ranges, and the review of the top 160 future test scores
+directly from the published run files. These are descriptive analyses of
+the existing experiment.
 
 ## Sources
 

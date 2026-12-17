@@ -234,7 +234,32 @@ def build(args):
            "这些比例也可能受营销对象、阶段或记录构成影响。由于没有精确日期，本项目使用按顺序的留出验证，"
            "无法识别某个具体日期的制度变化，也无法证明模型跨银行的适用性。")
 
-    r.new_page("建模与验证", "二  对照设计与复核方法")
+    r.new_page("数据检查", "二  小样本中有多少正例")
+    r.text("每次抽样固定的是记录数，认购样本数会随训练池和抽样种子变化。"
+           "用保存的训练行号和标签计数，可以看到同样的样本预算实际提供了多少正例。"
+           "下表每格来自五个训练子集。三种模型复用这些子集，因此每个子集只统计一次。")
+    unique = scores.query("variant == 'all' and model == 'TabPFN v2'")
+    rows = [["训练量", "早期正例 均值（范围）", "近期正例 均值（范围）", "训练认购率 早 / 近"]]
+    for n in [128, 512, 1000]:
+        groups = [unique.loc[(unique.n == n) & (unique.window == w), "train_positives"]
+                  for w in ["early", "recent"]]
+        a, b = groups
+        rows.append([f"{n:,}", *[f"{g.mean():.1f}（{g.min()}-{g.max()}）" for g in groups],
+                     f"{percent(a.mean()/n)} / {percent(b.mean()/n)}"])
+    r.table(rows, [70, 139, 139, 131.28])
+    r.text("表 2  正例指认购记录。均值和范围均基于实际选中的训练行。", "small")
+    r.heading("2.1  对比较结果的影响")
+    r.text("训练池的认购率由早期的 4.29% 升到近期的 8.46%，固定未来测试样本的认购率为 30.50%。"
+           "近期组通常也观察到更多正例。以 512 条为例，早期和近期平均各有 22.2 条和 45.8 条认购记录。"
+           "因此，配对结果包含样本时期和正例覆盖程度的共同影响。")
+    r.heading("2.2  类别和数值如何进入模型")
+    r.text("客户属性、联系方式和过去营销结果共同构成输入。保留的 18 列中有 10 个类别字段和 8 个数值字段。"
+           "原始的 unknown 是一个已有类别。TabPFN 编码中的 -1 则表示测试时遇到了当前训练子集未见过的类别。"
+           "这两种情况需要分别记录。")
+    r.text("同一客户可能在数据中出现多次，公开表缺少客户标识。"
+           "按行号检查可以确认同一记录未同时进入训练和测试。数据条件只支持行级划分，客户级隔离无法核实。")
+
+    r.new_page("建模与验证", "三  对照设计与复核方法")
     r.text("两个历史池各抽取五次。每个种子先无放回抽取 1,000 行，再使用该次抽取的前 128 行或 512 行，"
            "使三个样本预算彼此嵌套。随机种子为 17、31、53、71、97。三种模型共享每组行号。"
            "固定测试样本用种子 20261217 从未来池抽取，整个项目沿用这 1,600 行。")
@@ -244,11 +269,11 @@ def build(args):
         ["CatBoost", "350 次提升迭代，树深度 5，学习率 0.05，Logloss，CPU 4 线程。类别特征保留字符串。"],
         ["逻辑回归", "L2 正则，C=1，L-BFGS，最大 2,000 次迭代。类别独热编码并忽略未见类别，数值标准化。"],
     ], [109, 370.28])
-    r.heading("2.1  评价口径")
+    r.heading("3.1  评价口径")
     r.text("ROC AUC 衡量随机取一条正例和负例时的排序能力。AP 为平均精确率，测试集正例比例 "
            f"{percent(test_rate)} 是理解 AP 的参考值。对数损失会重罚高置信度错误，Brier 分数是预测概率与实际标签的均方差。"
            "ROC AUC 和 AP 越高越好，两项概率损失越低越好。")
-    r.heading("2.2  结果如何复查")
+    r.heading("3.2  结果如何复查")
     r.text("主实验是 3 种模型 × 2 个历史池 × 3 个样本预算 × 5 个种子，共 90 次。"
            "去宏观变量对照复用 512 条组的训练与测试行，共 30 次。汇总程序从逐行预测重新计算指标，"
            "逐组检查训练行号一致、预算嵌套、训练与测试不交叉，并确认预测概率有限且在 0 到 1 内。"
@@ -258,7 +283,7 @@ def build(args):
         r.text(f"同环境复跑 {audit['tabpfn_repeated_runs']} 组 TabPFN，逐行概率最大绝对差为 "
                f"{audit['tabpfn_max_probability_difference']:.3g}。仓库逐组列出两次预测文件的校验值。", "small")
 
-    r.new_page("实验结果", "三  近期训练样本带来什么变化")
+    r.new_page("实验结果", "四  近期训练样本带来什么变化")
     rows = [["训练量", "模型", "ROC AUC 早 / 近", "AP 早 / 近", "对数损失 早 / 近", "Brier 早 / 近"]]
     for n in [128, 512, 1000]:
         for model in MODELS:
@@ -267,7 +292,7 @@ def build(args):
                 f"{score(a[k+'_mean'])} / {score(b[k+'_mean'])}"
                 for k in ["auc", "ap", "log_loss", "brier"]])
     r.table(rows, [51, 80, 87, 82, 97, 82.28])
-    r.text("表 2  五次抽样的均值。早为早期训练池，近为近期训练池。", "small")
+    r.text("表 3  五次抽样的均值。早为早期训练池，近为近期训练池。", "small")
     r.plot(summary)
     r.text("图 1  横轴为训练记录数。右图纵轴取对数，用于同时显示常规和极端损失。", "small")
     nruns = int((deltas.query("variant == 'all'").auc > 0).sum())
@@ -281,7 +306,29 @@ def build(args):
            f"同期平均预测认购概率从 {percent(a.mean_p_mean)} 降至 {percent(b.mean_p_mean)}，"
            f"而实测认购率是 {percent(test_rate)}。均值差提示整体低估，但不能单独判定校准曲线的形状。")
 
-    r.new_page("敏感性分析", "四  删去宏观指标后的结果")
+    r.new_page("结果稳定性", "五  换一组训练样本还会改善吗")
+    r.text("均值容易被少数抽样结果拉动。这里逐一对照相同模型、训练量和种子的早期与近期结果，"
+           "统计近期组改善了几次，并给出五个配对差的范围。AUC 的差定义为近期减早期，"
+           "对数损失降低量定义为早期减近期，因此两列均为正时表示近期表现更好。")
+    rows = [["训练量", "模型", "AUC 改善次数 / 范围", "对数损失降低次数 / 范围"]]
+    main_deltas = deltas.query("variant == 'all'")
+    for n in [128, 512, 1000]:
+        for model in MODELS:
+            group = main_deltas[(main_deltas.n == n) & (main_deltas.model == model)]
+            a, b = group.auc, -group.log_loss
+            rows.append([f"{n:,}", NAMES[model],
+                         *[f"{(g > 0).sum()}/5   {g.min():+.3f} 到 {g.max():+.3f}" for g in [a, b]]])
+    r.table(rows, [53, 91, 165, 170.28])
+    r.text("表 4  范围是五次配对的最小值和最大值。零差不计为改善。", "small")
+    r.heading("5.1  读表时要保留哪些限定")
+    r.text("这张表回答的是在固定测试集上，改用近期训练池的结果对抽样有多敏感。"
+           "同一训练池的不同抽样可能重叠，三个预算又使用嵌套样本。表中的改善次数适合作描述性证据。"
+           "评估不同时期的稳定性，需要另设多个未来区段。")
+    r.text("样本量增加也可能带来指标之间的取舍。TabPFN 的近期组在 512 条时 AUC 为 0.726，"
+           "增加到 1,000 条后为 0.714，而对数损失由 0.606 降到 0.577。"
+           "这两个预算在同一测试集上的排序表现和概率损失应分别报告。")
+
+    r.new_page("敏感性分析", "六  删去宏观指标后的结果")
     r.text("国民就业变化、物价指数、消费者信心、欧元同业利率和就业人数可能携带时期信息。"
            "保持 512 条训练记录及未来测试记录不变，删去这五列重跑，观察近期优势是否仍然存在。")
     rows = [["模型", "保留指标 ΔAUC", "去除指标 ΔAUC", "保留指标 Δ损失", "去除指标 Δ损失"]]
@@ -290,21 +337,21 @@ def build(args):
         rows.append([NAMES[model], f"{a.auc_mean:+.3f}", f"{b.auc_mean:+.3f}",
                      f"{a.log_loss_mean:+.3f}", f"{b.log_loss_mean:+.3f}"])
     r.table(rows, [95, 96, 96, 96, 96.28])
-    r.text("表 3  Δ 为近期减早期。ΔAUC 为正、Δ损失为负表示近期组更好。", "small")
-    r.heading("4.1  观察到的变化")
+    r.text("表 5  Δ 为近期减早期。ΔAUC 为正、Δ损失为负表示近期组更好。", "small")
+    r.heading("6.1  观察到的变化")
     m = values("TabPFN v2", 512, "recent", "no_macro")
     r.text(f"近期 TabPFN 的 AUC 从 {score(t.auc_mean)} 降至 {score(m.auc_mean)}，"
            f"对数损失从 {score(t.log_loss_mean)} 升至 {score(m.log_loss_mean)}。"
            f"去掉五列后，TabPFN 的近期与早期 AUC 差仍为 {diff('TabPFN v2', 512, 'no_macro').auc_mean:+.3f}。"
            "宏观变量改变了模型在这一拆分上的表现，近期优势还有其他可能来源。")
-    r.heading("4.2  概率误差与抽样波动")
+    r.heading("6.2  概率误差与抽样波动")
     rows = [["近期 512 条", "AUC 均值 ± SD", "对数损失均值 ± SD", "平均预测认购率"]]
     for model in MODELS:
         a = values(model, 512, "recent")
         rows.append([NAMES[model], f"{a.auc_mean:.3f} ± {a.auc_std:.3f}",
                      f"{a.log_loss_mean:.3f} ± {a.log_loss_std:.3f}", percent(a.mean_p_mean)])
     r.table(rows, [105, 126, 128, 120.28])
-    r.text(f"表 4  保留宏观指标。未来样本实际认购率 {percent(test_rate)}。SD 为样本标准差。", "small")
+    r.text(f"表 6  保留宏观指标。未来样本实际认购率 {percent(test_rate)}。SD 为样本标准差。", "small")
     base = t.prior_log_loss_mean
     r.text(f"用训练集认购比例对全部测试行作常数预测，近期 512 条组的平均对数损失为 {score(base)}。"
            "这组中三种模型的平均对数损失都低于该基线，TabPFN 的降幅最大。")
@@ -315,12 +362,12 @@ def build(args):
            f"降至 {score(worst_case.auc_mean)}。在 1,000 条近期记录下，{NAMES[ap_winner]} 的 AP 最高"
            f"（{score(near[ap_winner].ap_mean)}）。使用不同指标会得到不同的模型排名。")
 
-    r.new_page("异常结果追查", "五  逻辑回归为何出现高损失")
+    r.new_page("异常结果追查", "七  逻辑回归为何出现高损失")
     original_loss = diagnostic.query("window == 'early'").original_log_loss.mean()
     r.text(f"在保留宏观指标的早期 512 条组中，逻辑回归平均对数损失达到 {score(original_loss)}。"
            "检查逐行记录后发现，部分预测在浮点表示中已等于 1，对数损失由评估程序按机器精度截断后计算。"
            "如果将训练期拟合的线性系数直接用于远离训练范围的数值，预测概率可能过度接近 0 或 1。")
-    r.heading("5.1  按训练范围截断测试数值")
+    r.heading("7.1  按训练范围截断测试数值")
     r.text("这是看到异常后增加的诊断。模型和训练行号沿用 512 条条件，仅将各数值特征的测试值限制在"
            "本次训练子集的最小值和最大值之间，再用原流程预测。截断边界由训练特征决定，"
            "不使用测试标签。早期与近期各重复五次。")
@@ -331,24 +378,55 @@ def build(args):
         rows.append([label] + [score(row[k]) for k in
                      ["original_auc", "clipped_auc", "original_log_loss", "clipped_log_loss"]])
     r.table(rows, [95, 87, 89, 104, 104.28])
-    r.text("表 5  五次抽样的均值。原始结果来自表 2 的逻辑回归对应条件。", "small")
-    r.heading("5.2  如何解释")
+    r.text("表 7  五次抽样的均值。原始结果来自表 3 的逻辑回归对应条件。", "small")
+    r.heading("7.2  如何解释")
     r.text("截断大幅减轻了早期模型的概率损失，排序却仍接近随机。这支持数值外推是异常损失的重要来源，"
            "也表明约束极端概率并没有让模型获得足够的排序信息。"
            "该操作同时影响多个变量，单凭本诊断无法归因到某一列。报告保留原始对照，截断结果用于解释异常。")
-    r.text("复查文件包括每条记录的原始概率和截断后概率，可以独立重新计算表 5。", "small")
+    r.text("复查文件包括每条记录的原始概率和截断后概率，可以独立重新计算表 7。", "small")
 
-    r.new_page("结论与复查", "六  结论、局限与复查入口")
+    r.new_page("预测分数的应用", "八  联系名额只有一成时")
+    r.text("用保存的逐行预测做一个补充分析。假设每轮只能优先联系测试集评分最高的 10%，"
+           "也就是 160 条记录。比较同样使用近期 512 条记录的三个模型，"
+           "观察名单中的实际认购数以及覆盖了多少测试集正例。"
+           "排序不读取标签。同分时按原始行号升序取舍。")
+    rows = [["模型", "认购数 / 160", "名单认购率", "正例覆盖率", "相对提升倍数"]]
+    tags = ["tabpfn", "catboost", "logistic"]
+    for model, tag in zip(MODELS, tags):
+        files = sorted((results / "runs").glob(f"{tag}_all_recent_512_*.csv"))
+        assert len(files) == 5
+        hits = []
+        for file in files:
+            predicted = pd.read_csv(file).sort_values(["p", "test_row"], ascending=[False, True])
+            assert len(predicted) == 1600 and predicted.y.sum() == count
+            hits.append(predicted.head(160).y.sum())
+        avg = float(np.mean(hits))
+        rows.append([NAMES[model], f"{avg:.1f}（{min(hits)}-{max(hits)}）",
+                     percent(avg / 160), percent(avg / count), f"{avg / (160 * test_rate):.2f}"])
+    r.table(rows, [101, 109, 89, 86, 94.28])
+    r.text("表 8  五次训练抽样的均值。认购记录数同时注明最小值和最大值。", "small")
+    r.heading("8.1  参照组怎么计算")
+    r.text(f"如从同一测试集中随机选 160 条，期望认购记录数为 {160 * test_rate:.1f}，"
+           f"对应总体认购率 {percent(test_rate)}。表中相对提升倍数等于名单认购率除以总体认购率。"
+           "这里用的是随机选择的数学期望，无需额外拟合模型。")
+    r.heading("8.2  这个结果能回答什么")
+    r.text("AUC 汇总了多个排序阈值下的表现。前 160 条则直接对应固定名单容量，"
+           "因此能和总体指标一起帮助判断模型是否适合优先排序。"
+           "这项分析依据历史上已联系记录的实际标签，衡量认购者在名单中的集中程度。"
+           "如果要估计打电话额外带来的认购，需要有未联系对照及相应的因果设计。")
+    r.text("10% 容量用于解释模型输出，是在完成主实验后追加的描述性分析。", "small")
+
+    r.new_page("结论与复查", "九  结论、局限与复查入口")
     r.text(f"在这份数据的固定未来测试区段，1,000 条近期记录下，{NAMES[winner_auc]} 的 AUC 为 "
            f"{score(near[winner_auc].auc_mean)}，{NAMES[winner_loss]} 的对数损失为 "
            f"{score(near[winner_loss].log_loss_mean)}。实际选模型时，如果目的是为名单排序，就应关注排序指标。"
            "如果要把输出当作认购概率，应另外核查概率误差与校准。")
-    r.heading("6.1  可以推广到哪里")
+    r.heading("9.1  可以推广到哪里")
     r.text("较早和较近的训练池同时改变了样本时期、标签比例和潜在客户构成。"
            "因此，这个对照估计的是更换历史抽样来源的总体影响，无法单独识别时间本身的作用。"
            "去宏观指标也只检验指定五列的敏感性。一个后续验证是预设多个向前滚动的切点，"
            "并在训练内采用同样的正例比例再做一次配对对照。")
-    r.heading("6.2  可复查记录")
+    r.heading("9.2  可复查记录")
     r.text(f'代码及结果快照  <link href="{escape(commit_url)}">{escape(repo)}'
            f'  /  {escape(args.commit[:12])}</link>', "small", markup=True)
     r.text(f"运行环境为 Python {meta['python']}、PyTorch {meta['versions']['torch']}、"
