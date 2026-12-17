@@ -80,6 +80,13 @@ win counts and ranges, and the review of the top 160 future test scores
 directly from the published run files. These are descriptive analyses of
 the existing experiment.
 
+To independently recompute those three tables directly from per-run JSON
+and CSV files, run `python audit_report_tables.py`. To check that each row
+matches the distributed ten-page PDF at its displayed precision, install
+pypdf and add `--pdf report.pdf`. Use the pinned pandas version when loading
+probabilities for log loss, since decimal parsing near one can affect the
+reported loss of very confident mistakes.
+
 ## Sources
 
 * Moro, S., Cortez, P., and Rita, P. (2014).
