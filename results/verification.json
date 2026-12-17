@@ -1,0 +1,8 @@
+{
+  "runs": 120,
+  "test_rows": 1600,
+  "training_sets": 30,
+  "original_labels_checked": true,
+  "tabpfn_repeated_runs": 40,
+  "tabpfn_max_probability_difference": 0.0
+}
